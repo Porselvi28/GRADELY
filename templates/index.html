@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description"
+        content="Predict your semester pass probability based on your academic history using Machine Learning.">
+    <title>Academic Success Predictor</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <div class="main-container">
+        <!-- Glassmorphism Card -->
+        <div class="glass-card">
+            <header>
+                <h1>FutureCast <span class="accent">AI</span></h1>
+                <p>Predict your next semester's success metrics</p>
+            </header>
+
+            <form id="predictionForm">
+                <div class="input-group">
+                    <label for="cgpa">Current CGPA (0-10)</label>
+                    <input type="number" id="cgpa" name="cgpa" step="0.01" min="0" max="10" placeholder="e.g. 8.5"
+                        required>
+                    <div class="input-highlight"></div>
+                </div>
+
+                <div class="input-group">
+                    <label for="prev_gpa">Previous Semester GPA (0-10)</label>
+                    <input type="number" id="prev_gpa" name="prev_gpa" step="0.01" min="0" max="10"
+                        placeholder="e.g. 7.9" required>
+                    <div class="input-highlight"></div>
+                </div>
+
+                <button type="submit" id="predictBtn">
+                    <span class="btn-text">Analyze Probability & GPA</span>
+                    <div class="loader" id="loader"></div>
+                </button>
+            </form>
+
+            <div id="resultContainer" class="result-hidden">
+                <!-- Pass Probability Section -->
+                <div class="score-circle">
+                    <svg viewBox="0 0 36 36" class="circular-chart">
+                        <path class="circle-bg" d="M18 2.0845
+                            a 15.9155 15.9155 0 0 1 0 31.831
+                            a 15.9155 15.9155 0 0 1 0 -31.831" />
+                        <path class="circle" stroke-dasharray="0, 100" d="M18 2.0845
+                            a 15.9155 15.9155 0 0 1 0 31.831
+                            a 15.9155 15.9155 0 0 1 0 -31.831" />
+                        <text x="18" y="20.35" class="percentage">0%</text>
+                    </svg>
+                </div>
+
+                <h2 id="statusText">Wait...</h2>
+                <p id="explanationText" class="explanation">Enter your details above.</p>
+
+                <!-- New Predictions Section -->
+                <div class="extra-metrics">
+                    <div class="metric-box">
+                        <span class="metric-label">Predicted GPA</span>
+                        <span class="metric-value" id="predGpa">--</span>
+                    </div>
+                    <div class="metric-box">
+                        <span class="metric-label">New CGPA</span>
+                        <span class="metric-value" id="predCgpa">--</span>
+                    </div>
+                </div>
+
+                <button id="resetBtn" class="secondary-btn">New Prediction</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript for interactivity -->
+    <script>
+        const form = document.getElementById('predictionForm');
+        const cgpaInput = document.getElementById('cgpa');
+        const prevGpaInput = document.getElementById('prev_gpa');
+        const predictBtn = document.getElementById('predictBtn');
+        const btnText = document.querySelector('.btn-text');
+        const loader = document.getElementById('loader');
+        const resultContainer = document.getElementById('resultContainer');
+        const statusText = document.getElementById('statusText');
+        const explanationText = document.getElementById('explanationText');
+        const percentageText = document.querySelector('.percentage');
+        const circleParams = document.querySelector('.circle');
+        const resetBtn = document.getElementById('resetBtn');
+        const predGpaDisplay = document.getElementById('predGpa');
+        const predCgpaDisplay = document.getElementById('predCgpa');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            // UI Loading State
+            btnText.style.display = 'none';
+            loader.style.display = 'block';
+            predictBtn.disabled = true;
+
+            const cgpa = cgpaInput.value;
+            const prev_gpa = prevGpaInput.value;
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ cgpa, prev_gpa })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    // Show Result
+                    form.style.display = 'none';
+                    resultContainer.classList.remove('result-hidden');
+
+                    // Animate Circle
+                    const percent = data.probability;
+                    percentageText.textContent = `${percent}%`;
+
+                    // Set Status and Explanation
+                    statusText.textContent = data.status;
+                    explanationText.textContent = data.explanation;
+
+                    // Set New Metrics
+                    predGpaDisplay.textContent = data.predicted_gpa;
+                    predCgpaDisplay.textContent = data.predicted_cgpa;
+
+                    // Stroke color based on result
+                    if (percent >= 60) {
+                        circleParams.style.stroke = '#4cc9f0'; // Blue/Cyan
+                        statusText.style.color = '#4cc9f0';
+                    } else if (percent >= 40) {
+                        circleParams.style.stroke = '#ff9e00'; // Orange
+                        statusText.style.color = '#ff9e00';
+                    } else {
+                        circleParams.style.stroke = '#f72585'; // Red/Pink
+                        statusText.style.color = '#f72585';
+                    }
+
+                    // Animate stroke
+                    setTimeout(() => {
+                        circleParams.style.strokeDasharray = `${percent}, 100`;
+                    }, 100);
+
+                } else {
+                    alert(data.error || "An error occurred");
+                    resetFormState();
+                }
+
+            } catch (err) {
+                console.error(err);
+                alert("Failed to connect to the server.");
+                resetFormState();
+            }
+        });
+
+        resetBtn.addEventListener('click', () => {
+            resultContainer.classList.add('result-hidden');
+            form.style.display = 'block';
+            resetFormState();
+            circleParams.style.strokeDasharray = "0, 100";
+        });
+
+        function resetFormState() {
+            btnText.style.display = 'block';
+            loader.style.display = 'none';
+            predictBtn.disabled = false;
+        }
+
+    </script>
+</body>
+
+</html>
